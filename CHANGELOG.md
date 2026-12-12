@@ -4,6 +4,8 @@
 
 In development
 
+- Speed up sample selection when reading large diploid VCZ chunks for ancestor inference.
+
 - Matching uses the Li & Stephens HMM from the
   [tsls](https://github.com/tskit-dev/tsls) 0.1.0a2 package, which replaces
   tsinfer's built-in engine. Paths are the same apart from ties between

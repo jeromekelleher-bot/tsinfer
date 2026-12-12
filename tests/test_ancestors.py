@@ -438,6 +438,37 @@ class TestComputeSequenceIntervals:
 
 
 class TestIterGenotypes:
+    @pytest.fixture
+    def diploid_store(self):
+        store = zarr.group()
+        calls = np.array(
+            [
+                [[1, 0], [1, 1], [0, -1]],
+                [[0, 0], [0, 1], [1, 0]],
+                [[1, 1], [-1, 0], [0, 1]],
+            ],
+            dtype=np.int8,
+        )
+        store.create_array("call_genotype", data=calls, chunks=(2, 2, 2))
+        store.create_array("variant_position", data=np.array([10, 20, 30]))
+        return store
+
+    @pytest.mark.parametrize(
+        "mask", [None, [True] * 3, [True, False, True], [False] * 3]
+    )
+    def test_diploid_sample_order(self, diploid_store, mask):
+        rows = [0, 2]
+        raw = list(vcz.iter_raw_genotypes(diploid_store, rows, mask))
+        derived = list(vcz.iter_genotypes(diploid_store, [10, 30], [0, 0], mask))
+        selected = np.ones(3, dtype=bool) if mask is None else mask
+        expected = diploid_store["call_genotype"][:][rows][:, selected, :]
+        np.testing.assert_array_equal(raw, expected.reshape(2, -1))
+        np.testing.assert_array_equal(derived, raw)
+
+    def test_wrong_mask_length(self, diploid_store):
+        with pytest.raises(IndexError, match="sample_include"):
+            list(vcz.iter_raw_genotypes(diploid_store, [0], [True, False]))
+
     def test_yields_derived_genotypes(self):
         """Iterator should yield derived genotype rows (0=ancestral, 1=derived)."""
         gt_matrix = np.array([[0, 1, 0, 1], [1, 0, 1, 0], [0, 0, 1, 1]], dtype=np.int8)

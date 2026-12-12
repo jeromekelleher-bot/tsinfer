@@ -240,6 +240,18 @@ def resolve_samples_selection(
     return np.array([raw_index[sample_id] for sample_id in selected_ids], dtype=np.int64)
 
 
+def _sample_columns(sample_include, num_samples):
+    # Gather samples in row-major order so flattening the ploidy axis is a view.
+    if sample_include is None:
+        return None
+    mask = np.asarray(sample_include, dtype=bool)
+    if mask.shape != (num_samples,):
+        raise IndexError("Expected one sample_include value per sample")
+    if np.all(mask):
+        return None
+    return np.flatnonzero(mask)
+
+
 def iter_genotypes(store, positions, ancestral_allele_index, sample_include=None):
     """
     Yield ``(num_haplotypes,)`` int8 derived-genotype rows for the requested
@@ -283,10 +295,8 @@ def iter_genotypes(store, positions, ancestral_allele_index, sample_include=None
     all_positions = np.asarray(store["variant_position"][:], dtype=np.int32)
     site_indices = np.searchsorted(all_positions, positions).astype(np.int64)
 
-    if sample_include is not None:
-        sample_include = np.asarray(sample_include, dtype=bool)
-
     call_gt = store["call_genotype"]
+    columns = _sample_columns(sample_include, call_gt.shape[1])
     chunk_size = call_gt.chunks[0]
 
     # Walk through site_indices in order, loading each chunk at most once
@@ -301,8 +311,8 @@ def iter_genotypes(store, positions, ancestral_allele_index, sample_include=None
 
         if cid != cached_chunk_id:
             chunk_data = call_gt.blocks[cid]
-            if sample_include is not None:
-                chunk_data = chunk_data[:, sample_include, :]
+            if columns is not None:
+                chunk_data = chunk_data.take(columns, axis=1)
             cached_flat = chunk_data.reshape(chunk_data.shape[0], -1)
             cached_chunk_id = cid
 
@@ -345,10 +355,8 @@ def iter_raw_genotypes(store, rows, sample_include):
     """
     site_indices = np.asarray(rows, dtype=np.int64)
 
-    if sample_include is not None:
-        sample_include = np.asarray(sample_include, dtype=bool)
-
     call_gt = store["call_genotype"]
+    columns = _sample_columns(sample_include, call_gt.shape[1])
     chunk_size = call_gt.chunks[0]
 
     n = len(site_indices)
@@ -361,8 +369,8 @@ def iter_raw_genotypes(store, rows, sample_include):
 
         if cid != cached_chunk_id:
             chunk_data = call_gt.blocks[cid]
-            if sample_include is not None:
-                chunk_data = chunk_data[:, sample_include, :]
+            if columns is not None:
+                chunk_data = chunk_data.take(columns, axis=1)
             cached_flat = chunk_data.reshape(chunk_data.shape[0], -1)
             cached_chunk_id = cid
 
